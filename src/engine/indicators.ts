@@ -276,3 +276,73 @@ export function computeMarketBias(
 
   return { bias, bidPct, askPct, reason };
 }
+
+export interface BullBearSignal {
+  time: number;
+  type: 'BULL' | 'BEAR';
+  price: number;
+  label: string;
+}
+
+export function computeBullBearSignals(candles: Candle[]): BullBearSignal[] {
+  if (candles.length < 25) return [];
+  const ema9 = computeEMA(candles, 9);
+  const ema21 = computeEMA(candles, 21);
+  const e21Map = new Map(ema21.map((p) => [p.time, p.value]));
+  const candleMap = new Map(candles.map((c) => [c.time, c]));
+
+  const signals: BullBearSignal[] = [];
+  let prevDiff: number | null = null;
+
+  for (const p9 of ema9) {
+    const p21 = e21Map.get(p9.time);
+    if (p21 === undefined) continue;
+    const diff = p9.value - p21;
+    const candle = candleMap.get(p9.time);
+    if (prevDiff !== null && candle) {
+      if (prevDiff <= 0 && diff > 0) {
+        signals.push({
+          time: p9.time,
+          type: 'BULL',
+          price: candle.close,
+          label: 'BULL',
+        });
+      } else if (prevDiff >= 0 && diff < 0) {
+        signals.push({
+          time: p9.time,
+          type: 'BEAR',
+          price: candle.close,
+          label: 'BEAR',
+        });
+      }
+    }
+    prevDiff = diff;
+  }
+
+  // Fallback to 5-bar swing momentum if fewer than 2 EMA crossovers occurred in window
+  if (signals.length < 2) {
+    const seen = new Set(signals.map((s) => s.time));
+    for (let i = 5; i < candles.length - 2; i++) {
+      const c = candles[i];
+      if (seen.has(c.time)) continue;
+      const isSwingLow =
+        c.low < candles[i - 1].low &&
+        c.low < candles[i - 2].low &&
+        c.low < candles[i + 1].low &&
+        candles[i + 1].close > c.close;
+      const isSwingHigh =
+        c.high > candles[i - 1].high &&
+        c.high > candles[i - 2].high &&
+        c.high > candles[i + 1].high &&
+        candles[i + 1].close < c.close;
+
+      if (isSwingLow) {
+        signals.push({ time: c.time, type: 'BULL', price: c.close, label: 'BULL' });
+      } else if (isSwingHigh) {
+        signals.push({ time: c.time, type: 'BEAR', price: c.close, label: 'BEAR' });
+      }
+    }
+  }
+
+  return signals.sort((a, b) => a.time - b.time);
+}

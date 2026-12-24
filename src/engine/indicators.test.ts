@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeBollingerBands,
+  computeBullBearSignals,
   computeEMA,
   computeMACD,
   computeMarketBias,
@@ -90,5 +91,16 @@ describe('Technical Indicators', () => {
     const bias = computeMarketBias(candles, book);
     expect(bias.bias).toBe('BULLISH');
     expect(bias.bidPct).toBeGreaterThan(70);
+
+    // Oscillating series should produce both BULL and BEAR signals sorted by time
+    const wave = Array.from({ length: 60 }, (_, i) => 100 + Math.sin(i * 0.35) * 15);
+    const waveCandles = makeCandles(wave);
+    const signals = computeBullBearSignals(waveCandles);
+    expect(signals.length).toBeGreaterThanOrEqual(2);
+    expect(signals.some((s) => s.type === 'BULL')).toBe(true);
+    expect(signals.some((s) => s.type === 'BEAR')).toBe(true);
+    for (let i = 1; i < signals.length; i++) {
+      expect(signals[i].time).toBeGreaterThan(signals[i - 1].time);
+    }
   });
 });

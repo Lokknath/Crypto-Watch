@@ -46,6 +46,7 @@ import { formatAssetPrice, formatMoney } from '../services/marketData';
 import { getAssetExternalLinks } from '../services/extensionsApi';
 import {
   computeBollingerBands,
+  computeBullBearSignals,
   computeEMA,
   computeMACD,
   computeMarketBias,
@@ -162,9 +163,16 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   quoteRef.current = pair.quote;
   const currencyRef = useRef(currency);
   currencyRef.current = currency;
+  const needsFitRef = useRef(true);
 
   const externalLinks = useMemo(() => getAssetExternalLinks(pair), [pair]);
   const marketBias = useMemo(() => computeMarketBias(candles, orderBook), [candles, orderBook]);
+  const bullBearSignals = useMemo(() => computeBullBearSignals(candles), [candles]);
+  const latestSignal = bullBearSignals[bullBearSignals.length - 1] ?? null;
+
+  useEffect(() => {
+    needsFitRef.current = true;
+  }, [pair.symbol, timeframe, chartStyle]);
 
   const drawOverlay = useCallback(() => {
     const canvas = overlayCanvasRef.current;
@@ -314,6 +322,17 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
         borderColor: '#2a2e39',
         timeVisible: true,
         secondsVisible: false,
+      },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: true,
+        mouseWheel: true,
+        pinch: true,
       },
       autoSize: true,
     });
@@ -665,44 +684,36 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       macdHistRef.current?.setData([]);
     }
 
-    // Bullish / Bearish Crossover Markers
+    // Bullish / Bearish Signals
     if (markersPluginRef.current) {
       if (!signalsOn) {
         markersPluginRef.current.setMarkers([]);
       } else {
-        const markers: SeriesMarker<Time>[] = [];
-        const e50Map = new Map(ema50Data.map((p) => [p.time, p.value]));
-        let prevDiff: number | null = null;
-        for (const p20 of ema20Data) {
-          const p50 = e50Map.get(p20.time);
-          if (p50 === undefined) continue;
-          const diff = p20.value - p50;
-          if (prevDiff !== null) {
-            if (prevDiff <= 0 && diff > 0) {
-              markers.push({
-                time: p20.time as Time,
+        const markers: SeriesMarker<Time>[] = bullBearSignals.map((sig) =>
+          sig.type === 'BULL'
+            ? {
+                time: sig.time as Time,
                 position: 'belowBar',
                 color: '#089981',
                 shape: 'arrowUp',
-                text: 'BULL',
-              });
-            } else if (prevDiff >= 0 && diff < 0) {
-              markers.push({
-                time: p20.time as Time,
+                text: '▲ BULL',
+              }
+            : {
+                time: sig.time as Time,
                 position: 'aboveBar',
                 color: '#f23645',
                 shape: 'arrowDown',
-                text: 'BEAR',
-              });
-            }
-          }
-          prevDiff = diff;
-        }
+                text: '▼ BEAR',
+              },
+        );
         markersPluginRef.current.setMarkers(markers);
       }
     }
 
-    chartRef.current?.timeScale().fitContent();
+    if (needsFitRef.current) {
+      chartRef.current?.timeScale().fitContent();
+      needsFitRef.current = false;
+    }
     requestAnimationFrame(drawOverlay);
   }, [
     candles,
@@ -715,6 +726,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
     showRsi,
     showMacd,
     signalsOn,
+    bullBearSignals,
     drawOverlay,
   ]);
 
@@ -1067,6 +1079,22 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
           <span className="text-slate-400">
             Vol <strong className="text-slate-200">{formatMoney(activeCandle.volume, currency, true)}</strong>
           </span>
+          {signalsOn && latestSignal && (
+            <span
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold ${
+                latestSignal.type === 'BULL'
+                  ? 'bg-[#089981]/25 text-emerald-300 ring-1 ring-[#089981]/50'
+                  : 'bg-[#f23645]/25 text-rose-300 ring-1 ring-[#f23645]/50'
+              }`}
+            >
+              {latestSignal.type === 'BULL' ? '▲ LAST BULL' : '▼ LAST BEAR'} @{' '}
+              {formatAssetPrice(latestSignal.price, currency, pair.quote)}
+              <span className="font-normal text-slate-300">
+                ({bullBearSignals.filter((s) => s.type === 'BULL').length}B /{' '}
+                {bullBearSignals.filter((s) => s.type === 'BEAR').length}S)
+              </span>
+            </span>
+          )}
           {activeTool !== 'cursor' && (
             <span className="ml-auto rounded bg-[#2962ff]/20 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
               {pendingPoint
