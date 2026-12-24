@@ -5,6 +5,7 @@ import {
   BookOpen,
   CandlestickChart as ChartIcon,
   Globe,
+  Layers,
   Search,
   SlidersHorizontal,
   Wifi,
@@ -19,7 +20,7 @@ import {
 } from '../types/trading';
 import { formatMoney } from '../services/marketData';
 
-export type ActiveView = 'terminal' | 'portfolio' | 'intel' | 'alerts' | 'settings';
+export type ActiveView = 'terminal' | 'paper' | 'portfolio' | 'intel' | 'alerts' | 'settings';
 
 interface TopNavProps {
   activeView: ActiveView;
@@ -45,7 +46,8 @@ export const TopNav: React.FC<TopNavProps> = ({
   onOpenCommandPalette,
 }) => {
   const navItems: { id: ActiveView; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'terminal', label: 'Terminal', icon: <ChartIcon className="h-4 w-4" /> },
+    { id: 'terminal', label: 'Markets & Chart', icon: <ChartIcon className="h-4 w-4" /> },
+    { id: 'paper', label: 'Paper Trading', icon: <Layers className="h-4 w-4" /> },
     { id: 'portfolio', label: 'Portfolio & Journal', icon: <BookOpen className="h-4 w-4" /> },
     { id: 'intel', label: 'Intel & APIs', icon: <Globe className="h-4 w-4" /> },
     {

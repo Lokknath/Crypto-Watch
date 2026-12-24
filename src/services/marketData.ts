@@ -20,6 +20,45 @@ export const CURRENCY_META: Record<
 
 export const INITIAL_MARKETS: MarketPair[] = [
   {
+    symbol: 'GOLDINR',
+    base: 'GOLD',
+    quote: 'INR',
+    name: 'India Gold 24K (10g)',
+    sector: 'India MCX',
+    price: 78450.0,
+    change24h: 0.86,
+    high24h: 78920.0,
+    low24h: 77810.0,
+    volume24h: 420_000_000,
+    marketCap: 18_500_000_000_000,
+  },
+  {
+    symbol: 'SILVERINR',
+    base: 'SILVER',
+    quote: 'INR',
+    name: 'India Silver (1kg)',
+    sector: 'India MCX',
+    price: 92680.0,
+    change24h: 1.42,
+    high24h: 93400.0,
+    low24h: 91250.0,
+    volume24h: 215_000_000,
+    marketCap: 1_900_000_000_000,
+  },
+  {
+    symbol: 'PAXGUSDT',
+    base: 'PAXG',
+    quote: 'USDT',
+    name: 'Gold Spot (PAXG)',
+    sector: 'Commodities',
+    price: 2638.5,
+    change24h: 0.64,
+    high24h: 2652.0,
+    low24h: 2615.0,
+    volume24h: 95_000_000,
+    marketCap: 540_000_000,
+  },
+  {
     symbol: 'BTCUSDT',
     base: 'BTC',
     quote: 'USDT',
@@ -167,7 +206,18 @@ export function formatMoney(
   })}`;
 }
 
-export function formatAssetPrice(price: number, currency: DisplayCurrency = 'USD'): string {
+export function formatAssetPrice(
+  price: number,
+  currency: DisplayCurrency = 'USD',
+  quote?: string,
+): string {
+  if (!Number.isFinite(price)) return '—';
+  if (quote === 'INR') {
+    return `₹${price.toLocaleString('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
   const meta = CURRENCY_META[currency];
   const converted = price * meta.rate;
   let decimals = 2;
@@ -259,6 +309,12 @@ export async function fetchCandles(
   timeframe: Timeframe,
   fallbackPrice: number,
 ): Promise<{ candles: Candle[]; live: boolean }> {
+  if (symbol.endsWith('INR')) {
+    return {
+      candles: generateSyntheticCandles(fallbackPrice, timeframe, 160),
+      live: false,
+    };
+  }
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
@@ -290,6 +346,9 @@ export async function fetchOrderBook(
   symbol: string,
   fallbackPrice: number,
 ): Promise<OrderBookSnapshot> {
+  if (symbol.endsWith('INR')) {
+    return generateSyntheticOrderBook(fallbackPrice);
+  }
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);

@@ -5,6 +5,7 @@ import { formatAssetPrice } from '../services/marketData';
 interface OrderBookPanelProps {
   book: OrderBookSnapshot;
   base: string;
+  quote?: string;
   midPrice: number;
   currency: DisplayCurrency;
   onSelectPrice: (price: number) => void;
@@ -13,6 +14,7 @@ interface OrderBookPanelProps {
 export const OrderBookPanel: React.FC<OrderBookPanelProps> = ({
   book,
   base,
+  quote,
   midPrice,
   currency,
   onSelectPrice,
@@ -53,7 +55,7 @@ export const OrderBookPanel: React.FC<OrderBookPanelProps> = ({
                 style={{ width: `${widthPct}%` }}
               />
               <span className="relative text-left text-rose-400">
-                {formatAssetPrice(level.price, currency)}
+                {formatAssetPrice(level.price, currency, quote)}
               </span>
               <span className="relative text-right text-slate-300">{level.size.toFixed(4)}</span>
               <span className="relative text-right text-slate-500">{level.total.toFixed(3)}</span>
@@ -64,8 +66,8 @@ export const OrderBookPanel: React.FC<OrderBookPanelProps> = ({
 
       {/* Mid Price */}
       <div className="my-1.5 flex items-center justify-between border-y border-slate-800/80 bg-[#06080d]/70 px-3 py-1.5 font-mono">
-        <span className="text-xs font-semibold text-slate-100 tabular-nums">
-          {formatAssetPrice(midPrice, currency)}
+        <span className="text-xs font-semibold tabular-nums text-slate-100">
+          {formatAssetPrice(midPrice, currency, quote)}
         </span>
         <span className="text-[10px] text-slate-400">MARK</span>
       </div>
@@ -86,7 +88,7 @@ export const OrderBookPanel: React.FC<OrderBookPanelProps> = ({
                 style={{ width: `${widthPct}%` }}
               />
               <span className="relative text-left text-emerald-400">
-                {formatAssetPrice(level.price, currency)}
+                {formatAssetPrice(level.price, currency, quote)}
               </span>
               <span className="relative text-right text-slate-300">{level.size.toFixed(4)}</span>
               <span className="relative text-right text-slate-500">{level.total.toFixed(3)}</span>

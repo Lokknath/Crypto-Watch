@@ -134,10 +134,14 @@ export const App: React.FC = () => {
         if (!top100) return;
         setMarkets((prev) => {
           const prevMap = new Map(prev.map((m) => [m.symbol, m]));
-          return top100.map((item) => {
+          const inrMetals = INITIAL_MARKETS.filter((m) => m.quote === 'INR').map(
+            (m) => prevMap.get(m.symbol) ?? m,
+          );
+          const mergedTop = top100.map((item) => {
             const existing = prevMap.get(item.symbol);
             return existing ? { ...item, price: existing.price } : item;
           });
+          return [...inrMetals, ...mergedTop];
         });
       });
     }
@@ -171,6 +175,16 @@ export const App: React.FC = () => {
       (updates) => {
         setMarkets((prev) =>
           prev.map((m) => {
+            if (m.quote === 'INR') {
+              const drift = (Math.random() - 0.495) * 0.0012;
+              const nextPrice = Math.max(m.price * 0.5, m.price * (1 + drift));
+              return {
+                ...m,
+                price: nextPrice,
+                high24h: Math.max(m.high24h, nextPrice),
+                low24h: Math.min(m.low24h, nextPrice),
+              };
+            }
             const u = updates[m.symbol];
             if (!u) {
               // Gentle simulated tick for non-streamed pairs when in SIMULATED mode
@@ -418,10 +432,47 @@ export const App: React.FC = () => {
       <main className="mx-auto w-full max-w-[1920px] flex-1 p-3 sm:p-4">
         {activeView === 'terminal' && (
           <div className="space-y-3">
-            {/* Primary 4-column Institutional Terminal Grid */}
+            {/* Quick Commodities & Top Pairs Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#0b101b] px-3 py-2">
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Quick Access:
+                </span>
+                {['GOLDINR', 'SILVERINR', 'PAXGUSDT', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT'].map((sym) => {
+                  const p = markets.find((m) => m.symbol === sym);
+                  if (!p) return null;
+                  const active = p.symbol === selectedPair.symbol;
+                  return (
+                    <button
+                      key={sym}
+                      type="button"
+                      onClick={() => setSelectedSymbol(sym)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 transition-colors ${
+                        active
+                          ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                          : 'border-slate-800 bg-[#06080d] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <span className="font-semibold">{p.base}</span>
+                      <span className="text-slate-400">
+                        {formatAssetPrice(p.price, account.preferences.displayCurrency, p.quote)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView('paper')}
+                className="cursor-pointer rounded-md bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/25"
+              >
+                Trade {selectedPair.base} in Paper Tab →
+              </button>
+            </div>
+
+            {/* Markets & Chart Workspace */}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-              {/* Left: Watchlist & Multi-Dimensional Market Screener */}
-              <div className="min-h-[460px] max-h-[680px] lg:col-span-3 xl:col-span-2">
+              <div className="min-h-[520px] max-h-[720px] lg:col-span-3 xl:col-span-3">
                 <MarketWatchlist
                   markets={markets}
                   selectedSymbol={selectedPair.symbol}
@@ -432,9 +483,58 @@ export const App: React.FC = () => {
                 />
               </div>
 
-              {/* Center: Candlestick Chart + Indicators + External Links */}
               <div
-                className={`min-h-[460px] ${
+                className={`min-h-[520px] ${
+                  account.preferences.showOrderBook
+                    ? 'lg:col-span-6 xl:col-span-7'
+                    : 'lg:col-span-9 xl:col-span-9'
+                }`}
+              >
+                <CandlestickChart
+                  pair={selectedPair}
+                  candles={candles}
+                  orderBook={orderBook}
+                  timeframe={timeframe}
+                  currency={account.preferences.displayCurrency}
+                  onChangeTimeframe={setTimeframe}
+                />
+              </div>
+
+              {account.preferences.showOrderBook && (
+                <div className="min-h-[520px] max-h-[720px] lg:col-span-3 xl:col-span-2">
+                  <OrderBookPanel
+                    book={orderBook}
+                    base={selectedPair.base}
+                    quote={selectedPair.quote}
+                    midPrice={selectedPair.price}
+                    currency={account.preferences.displayCurrency}
+                    onSelectPrice={(p) => setSelectedBookPrice(p)}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeView === 'paper' && (
+          <div className="space-y-3">
+            {/* Full-Screen Paper Trading Terminal */}
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+              {/* Left: Market Screener & Filters */}
+              <div className="min-h-[500px] max-h-[700px] lg:col-span-3 xl:col-span-2">
+                <MarketWatchlist
+                  markets={markets}
+                  selectedSymbol={selectedPair.symbol}
+                  watchlist={account.preferences.watchlist}
+                  currency={account.preferences.displayCurrency}
+                  onSelectSymbol={setSelectedSymbol}
+                  onToggleWatchlist={handleToggleWatchlist}
+                />
+              </div>
+
+              {/* Center: TA Candlestick Chart + Order Book Heatmap + Magnet */}
+              <div
+                className={`min-h-[500px] ${
                   account.preferences.showOrderBook
                     ? 'lg:col-span-6 xl:col-span-6'
                     : 'lg:col-span-6 xl:col-span-7'
@@ -443,6 +543,7 @@ export const App: React.FC = () => {
                 <CandlestickChart
                   pair={selectedPair}
                   candles={candles}
+                  orderBook={orderBook}
                   timeframe={timeframe}
                   currency={account.preferences.displayCurrency}
                   onChangeTimeframe={setTimeframe}
@@ -451,10 +552,11 @@ export const App: React.FC = () => {
 
               {/* Mid-Right: L2 Order Book */}
               {account.preferences.showOrderBook && (
-                <div className="min-h-[460px] max-h-[680px] lg:col-span-3 xl:col-span-2">
+                <div className="min-h-[500px] max-h-[700px] lg:col-span-3 xl:col-span-2">
                   <OrderBookPanel
                     book={orderBook}
                     base={selectedPair.base}
+                    quote={selectedPair.quote}
                     midPrice={selectedPair.price}
                     currency={account.preferences.displayCurrency}
                     onSelectPrice={(p) => setSelectedBookPrice(p)}
@@ -464,7 +566,7 @@ export const App: React.FC = () => {
 
               {/* Right: Paper Execution Ticket */}
               <div
-                className={`min-h-[460px] ${
+                className={`min-h-[500px] ${
                   account.preferences.showOrderBook
                     ? 'lg:col-span-12 xl:col-span-2'
                     : 'lg:col-span-3 xl:col-span-3'
@@ -488,7 +590,7 @@ export const App: React.FC = () => {
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
                   <span className="font-semibold uppercase tracking-wider text-slate-300">
-                    Desk Summary
+                    Paper Desk Summary
                   </span>
                   <span className="text-slate-500">|</span>
                   <span className="text-slate-400">

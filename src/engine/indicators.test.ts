@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeEMA, computeSMA } from './indicators';
+import {
+  computeBollingerBands,
+  computeEMA,
+  computeRSI,
+  computeSMA,
+  computeVWAP,
+} from './indicators';
 import { Candle } from '../types/trading';
 
 function makeCandles(closes: number[]): Candle[] {
@@ -32,5 +38,23 @@ describe('Technical Indicators', () => {
     expect(ema[0].value).toBeCloseTo(20, 6);
     expect(ema[1].value).toBeCloseTo(30, 6);
     expect(ema[2].value).toBeCloseTo(40, 6);
+  });
+
+  it('computes Bollinger Bands, VWAP, and RSI', () => {
+    const closes = Array.from({ length: 25 }, (_, i) => 100 + i * 2);
+    const candles = makeCandles(closes);
+
+    const bb = computeBollingerBands(candles, 20, 2);
+    expect(bb.middle).toHaveLength(6);
+    expect(bb.upper[0].value).toBeGreaterThan(bb.middle[0].value);
+    expect(bb.lower[0].value).toBeLessThan(bb.middle[0].value);
+
+    const vwap = computeVWAP(candles);
+    expect(vwap).toHaveLength(25);
+    expect(vwap[24].value).toBeGreaterThan(100);
+
+    const rsi = computeRSI(candles, 14);
+    expect(rsi).toHaveLength(11);
+    expect(rsi[0].value).toBeCloseTo(100, 4);
   });
 });

@@ -279,7 +279,7 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
 
                 <div className="text-right font-mono tabular-nums">
                   <div className="text-xs font-medium text-slate-100">
-                    {formatAssetPrice(m.price, currency)}
+                    {formatAssetPrice(m.price, currency, m.quote)}
                   </div>
                   <div className="flex items-center justify-end gap-1 text-[10px]">
                     <span className={up ? 'text-emerald-400' : 'text-rose-400'}>
