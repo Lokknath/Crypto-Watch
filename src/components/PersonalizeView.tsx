@@ -1,21 +1,29 @@
-import React, { useState } from 'react';
-import { RotateCcw, Save } from 'lucide-react';
-import { DisplayCurrency, UserPreferences } from '../types/trading';
+import React, { useRef, useState } from 'react';
+import { Download, RotateCcw, Save, Sparkles, Upload } from 'lucide-react';
+import { DisplayCurrency, TradingAccountState, UserPreferences } from '../types/trading';
 
 interface PersonalizeViewProps {
+  account: TradingAccountState;
   preferences: UserPreferences;
   onSavePreferences: (next: UserPreferences) => void;
   onResetAccount: (newCapital: number) => void;
+  onLoadDemoPortfolio: () => void;
+  onImportAccount: (imported: TradingAccountState) => void;
 }
 
 export const PersonalizeView: React.FC<PersonalizeViewProps> = ({
+  account,
   preferences,
   onSavePreferences,
   onResetAccount,
+  onLoadDemoPortfolio,
+  onImportAccount,
 }) => {
   const [form, setForm] = useState<UserPreferences>(preferences);
   const [resetCapitalStr, setResetCapitalStr] = useState(String(preferences.initialCapital));
   const [savedNotice, setSavedNotice] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,6 +36,37 @@ export const PersonalizeView: React.FC<PersonalizeViewProps> = ({
     const cap = parseFloat(resetCapitalStr);
     if (!Number.isFinite(cap) || cap <= 0) return;
     onResetAccount(cap);
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(account, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cryptowatch-workspace-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as TradingAccountState;
+        if (typeof parsed.cashBalance !== 'number' || !parsed.preferences) {
+          setImportStatus('Invalid workspace JSON format.');
+          return;
+        }
+        onImportAccount(parsed);
+        setForm(parsed.preferences);
+        setImportStatus('Workspace restored successfully.');
+      } catch {
+        setImportStatus('Failed to parse JSON file.');
+      }
+    };
+    reader.readAsText(file);
   };
 
   return (
@@ -142,49 +181,96 @@ export const PersonalizeView: React.FC<PersonalizeViewProps> = ({
         </form>
       </section>
 
-      {/* Paper Account Capital & Reset */}
-      <section className="rounded-xl border border-slate-800/80 bg-[#0b101b] p-5">
-        <h2 className="mb-1 text-sm font-semibold text-slate-100">
-          Paper Capital & Account Reset
-        </h2>
-        <p className="mb-4 text-xs text-slate-400">
-          Reset your simulated portfolio balance, open orders, and trade history while keeping your watchlist and desk preferences.
-        </p>
+      {/* Paper Account Capital, Demo & Workspace Backup */}
+      <div className="space-y-4">
+        <section className="rounded-xl border border-slate-800/80 bg-[#0b101b] p-5">
+          <h2 className="mb-1 text-sm font-semibold text-slate-100">
+            Paper Capital, Demo & Reset
+          </h2>
+          <p className="mb-4 text-xs text-slate-400">
+            Reset your simulated portfolio balance or load a realistic sample portfolio.
+          </p>
 
-        <div className="mb-3 grid grid-cols-4 gap-2">
-          {[10_000, 100_000, 250_000, 1_000_000].map((amt) => (
+          <div className="mb-3 grid grid-cols-4 gap-2">
+            {[10_000, 100_000, 250_000, 1_000_000].map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                onClick={() => setResetCapitalStr(String(amt))}
+                className="cursor-pointer rounded-md border border-slate-800 bg-[#06080d] py-2 font-mono text-xs text-slate-200 hover:border-sky-500/50 hover:text-sky-300"
+              >
+                ${(amt / 1000).toLocaleString()}K
+              </button>
+            ))}
+          </div>
+
+          <label className="mb-4 block">
+            <span className="mb-1 block text-xs text-slate-400">Starting Paper Capital (USD)</span>
+            <input
+              type="number"
+              min="100"
+              step="100"
+              value={resetCapitalStr}
+              onChange={(e) => setResetCapitalStr(e.target.value)}
+              className="w-full rounded-md border border-slate-800 bg-[#06080d] px-3 py-2 font-mono text-xs text-slate-100 outline-none focus:border-sky-500"
+            />
+          </label>
+
+          <div className="flex flex-wrap gap-2">
             <button
-              key={amt}
               type="button"
-              onClick={() => setResetCapitalStr(String(amt))}
-              className="cursor-pointer rounded-md border border-slate-800 bg-[#06080d] py-2 font-mono text-xs text-slate-200 hover:border-sky-500/50 hover:text-sky-300"
+              onClick={handleReset}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
             >
-              ${(amt / 1000).toLocaleString()}K
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Paper Portfolio
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              onClick={onLoadDemoPortfolio}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Load Demo Portfolio
+            </button>
+          </div>
+        </section>
 
-        <label className="mb-4 block">
-          <span className="mb-1 block text-xs text-slate-400">Starting Paper Capital (USD)</span>
-          <input
-            type="number"
-            min="100"
-            step="100"
-            value={resetCapitalStr}
-            onChange={(e) => setResetCapitalStr(e.target.value)}
-            className="w-full rounded-md border border-slate-800 bg-[#06080d] px-3 py-2 font-mono text-xs text-slate-100 outline-none focus:border-sky-500"
-          />
-        </label>
-
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset Paper Portfolio
-        </button>
-      </section>
+        <section className="rounded-xl border border-slate-800/80 bg-[#0b101b] p-5">
+          <h2 className="mb-1 text-sm font-semibold text-slate-100">
+            Workspace Backup (JSON Export / Import)
+          </h2>
+          <p className="mb-3 text-xs text-slate-400">
+            Download your entire portfolio, trade journal, alerts, and webhook settings or restore from a backup file.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Workspace JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import Workspace JSON
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+          </div>
+          {importStatus && <p className="mt-2 text-xs text-sky-300">{importStatus}</p>}
+        </section>
+      </div>
     </div>
   );
 };

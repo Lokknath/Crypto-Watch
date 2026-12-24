@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Trash2, XCircle } from 'lucide-react';
+import { Download, Sparkles, Trash2, XCircle } from 'lucide-react';
 import {
   DisplayCurrency,
   MarketPair,
@@ -20,6 +20,7 @@ interface PortfolioJournalViewProps {
   onCancelOrder: (orderId: string) => void;
   onQuickClosePosition: (symbol: string, quantity: number) => void;
   onSelectSymbolForChart: (symbol: string) => void;
+  onLoadDemoPortfolio: () => void;
 }
 
 export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
@@ -32,6 +33,7 @@ export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
   onCancelOrder,
   onQuickClosePosition,
   onSelectSymbolForChart,
+  onLoadDemoPortfolio,
 }) => {
   const [filterText, setFilterText] = useState('');
 
@@ -108,8 +110,57 @@ export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
     },
   ];
 
+  const allocationSlices = useMemo(() => {
+    const total = Math.max(1, metrics.totalEquity);
+    const colors = ['bg-sky-500', 'bg-emerald-500', 'bg-amber-500', 'bg-purple-500', 'bg-rose-500'];
+    const slices = positionList.map((pos, idx) => {
+      const val = pos.quantity * (priceMap[pos.symbol] ?? pos.avgEntryPrice);
+      return {
+        label: pos.base,
+        value: val,
+        pct: (val / total) * 100,
+        color: colors[idx % colors.length],
+      };
+    });
+    slices.push({
+      label: 'Cash',
+      value: metrics.cashBalance,
+      pct: (metrics.cashBalance / total) * 100,
+      color: 'bg-slate-600',
+    });
+    return slices.filter((s) => s.pct > 0.1);
+  }, [positionList, priceMap, metrics]);
+
+  const strategyStats = useMemo(() => {
+    const map: Record<string, { trades: number; volume: number; realizedPnl: number }> = {};
+    for (const t of tradeHistory) {
+      const tag = t.strategyTag || 'Untagged';
+      if (!map[tag]) map[tag] = { trades: 0, volume: 0, realizedPnl: 0 };
+      map[tag].trades += 1;
+      map[tag].volume += t.total;
+      map[tag].realizedPnl += t.realizedPnl;
+    }
+    return Object.entries(map);
+  }, [tradeHistory]);
+
   return (
     <div className="space-y-4">
+      {positionList.length === 0 && tradeHistory.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3">
+          <div className="text-xs text-sky-200">
+            <strong>New here?</strong> Load a realistic multi-asset sample portfolio to explore live PnL, allocation bars, and strategy analytics right away.
+          </div>
+          <button
+            type="button"
+            onClick={onLoadDemoPortfolio}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Load Demo Portfolio
+          </button>
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi) => (
@@ -132,6 +183,61 @@ export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Allocation & Strategy Analytics */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="rounded-xl border border-slate-800/80 bg-[#0b101b] p-4">
+          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Portfolio Allocation
+          </h2>
+          <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800">
+            {allocationSlices.map((s) => (
+              <div
+                key={s.label}
+                className={s.color}
+                style={{ width: `${s.pct}%` }}
+                title={`${s.label}: ${s.pct.toFixed(1)}%`}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-3 font-mono text-xs">
+            {allocationSlices.map((s) => (
+              <div key={s.label} className="flex items-center gap-1.5">
+                <span className={`inline-block h-2.5 w-2.5 rounded-sm ${s.color}`} />
+                <span className="text-slate-200">{s.label}</span>
+                <span className="text-slate-400">{s.pct.toFixed(1)}%</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-800/80 bg-[#0b101b] p-4">
+          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Strategy Breakdown
+          </h2>
+          {strategyStats.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Tag your trades in the Paper Execution ticket to compare strategy performance.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {strategyStats.map(([tag, st]) => (
+                <div
+                  key={tag}
+                  className="rounded-lg border border-slate-800 bg-[#06080d] px-3 py-2 font-mono text-xs"
+                >
+                  <div className="font-sans text-[11px] font-semibold text-sky-300">{tag}</div>
+                  <div className="mt-0.5 text-slate-300">{st.trades} trades</div>
+                  <div className={st.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                    {st.realizedPnl >= 0 ? '+' : ''}
+                    {formatMoney(st.realizedPnl, currency)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Open Positions */}

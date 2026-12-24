@@ -11,6 +11,7 @@ export type DisplayCurrency = 'USD' | 'EUR' | 'INR' | 'GBP';
 export type FeedStatus = 'CONNECTING' | 'LIVE' | 'SIMULATED';
 
 export interface MarketPair {
+  id?: string;
   symbol: string;
   base: string;
   quote: string;
@@ -21,6 +22,61 @@ export interface MarketPair {
   high24h: number;
   low24h: number;
   volume24h: number;
+  marketCap?: number;
+  marketCapRank?: number;
+  circulatingSupply?: number;
+  ath?: number;
+  sparkline7d?: number[];
+  image?: string;
+}
+
+export interface GlobalMarketStats {
+  totalMarketCapUsd: number;
+  totalVolume24hUsd: number;
+  btcDominance: number;
+  ethDominance: number;
+  marketCapChange24hPct: number;
+  activeCryptocurrencies: number;
+}
+
+export interface FearGreedEntry {
+  value: number;
+  classification: string;
+  timestamp: number;
+}
+
+export interface NewsArticle {
+  id: string;
+  title: string;
+  source: string;
+  url: string;
+  publishedAt: number;
+  categories: string[];
+  body?: string;
+}
+
+export interface MarketFilterState {
+  query: string;
+  sector: string;
+  performance: 'ALL' | 'GAINERS' | 'LOSERS' | 'MOVERS_5';
+  capTier: 'ALL' | 'LARGE' | 'MID' | 'SMALL';
+  sortBy: 'marketCap' | 'volume24h' | 'price' | 'change24h';
+  sortDir: 'desc' | 'asc';
+}
+
+export interface ExtensionSettings {
+  enableCoinGecko: boolean;
+  enableFearGreed: boolean;
+  enableNewsFeed: boolean;
+  coinGeckoApiKey: string;
+  discordWebhookUrl: string;
+  telegramBotToken: string;
+  telegramChatId: string;
+  whatsappWebhookUrl: string;
+  whatsappPhone: string;
+  customWebhookUrl: string;
+  notifyOnAlert: boolean;
+  notifyOnOrderFill: boolean;
 }
 
 export interface Candle {
@@ -108,6 +164,7 @@ export interface UserPreferences {
   watchlist: string[];
   layoutDensity: 'compact' | 'comfortable';
   showOrderBook: boolean;
+  extensions: ExtensionSettings;
 }
 
 export interface TradingAccountState {

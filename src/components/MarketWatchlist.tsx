@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Star } from 'lucide-react';
-import { DisplayCurrency, MarketPair } from '../types/trading';
+import { Filter, RotateCcw, Search, Star } from 'lucide-react';
+import { DisplayCurrency, MarketFilterState, MarketPair } from '../types/trading';
 import { formatAssetPrice, formatMoney } from '../services/marketData';
+import { DEFAULT_MARKET_FILTERS, filterAndSortMarkets } from '../services/filters';
 
 interface MarketWatchlistProps {
   markets: MarketPair[];
@@ -12,6 +13,33 @@ interface MarketWatchlistProps {
   onToggleWatchlist: (symbol: string) => void;
 }
 
+const MiniSparkline: React.FC<{ data?: number[]; up: boolean }> = ({ data, up }) => {
+  if (!data || data.length < 2) return null;
+  const step = Math.max(1, Math.floor(data.length / 20));
+  const pts = data.filter((_, i) => i % step === 0);
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const range = max - min || 1;
+  const coords = pts
+    .map((v, i) => {
+      const x = (i / (pts.length - 1)) * 44;
+      const y = 14 - ((v - min) / range) * 12;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  return (
+    <svg width="44" height="16" viewBox="0 0 44 16" className="hidden sm:block" aria-hidden="true">
+      <polyline
+        fill="none"
+        stroke={up ? '#10b981' : '#f43f5e'}
+        strokeWidth="1.25"
+        points={coords}
+      />
+    </svg>
+  );
+};
+
 export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
   markets,
   selectedSymbol,
@@ -21,28 +49,48 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
   onToggleWatchlist,
 }) => {
   const [tab, setTab] = useState<'watchlist' | 'all'>('all');
-  const [query, setQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(true);
+  const [filters, setFilters] = useState<MarketFilterState>(DEFAULT_MARKET_FILTERS);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return markets.filter((m) => {
-      if (tab === 'watchlist' && !watchlist.includes(m.symbol)) return false;
-      if (!q) return true;
-      return (
-        m.symbol.toLowerCase().includes(q) ||
-        m.name.toLowerCase().includes(q) ||
-        m.sector.toLowerCase().includes(q)
-      );
-    });
-  }, [markets, tab, watchlist, query]);
+  const sectors = useMemo(() => {
+    const set = new Set<string>(['ALL']);
+    for (const m of markets) set.add(m.sector);
+    return Array.from(set);
+  }, [markets]);
+
+  const filtered = useMemo(
+    () => filterAndSortMarkets(markets, filters, tab === 'watchlist', watchlist),
+    [markets, filters, tab, watchlist],
+  );
+
+  const hasActiveFilter =
+    filters.sector !== 'ALL' ||
+    filters.performance !== 'ALL' ||
+    filters.capTier !== 'ALL' ||
+    filters.query !== '';
 
   return (
     <aside className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0b101b]">
       <div className="border-b border-slate-800/80 p-3">
-        <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Market Screener
-          </h2>
+        <div className="mb-2 flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Screener
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowFilters((s) => !s)}
+              title="Toggle market filters"
+              aria-label="Toggle market filters"
+              className={`cursor-pointer rounded p-1 transition-colors ${
+                showFilters || hasActiveFilter
+                  ? 'bg-sky-500/15 text-sky-300'
+                  : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              <Filter className="h-3 w-3" />
+            </button>
+          </div>
           <div className="flex rounded-md border border-slate-800 bg-[#06080d] p-0.5 text-[11px]">
             <button
               type="button"
@@ -62,28 +110,115 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Watchlist ({watchlist.length})
+              ★ ({watchlist.length})
             </button>
           </div>
         </div>
 
+        {/* Search Input */}
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
           <input
             type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter pair, asset, sector..."
+            value={filters.query}
+            onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+            placeholder="Search symbol, name, sector..."
             aria-label="Filter markets"
             className="w-full rounded-md border border-slate-800 bg-[#06080d] py-1.5 pl-8 pr-2.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-sky-500"
           />
         </div>
+
+        {/* Multi-Dimensional Market Filters */}
+        {showFilters && (
+          <div className="mt-2 space-y-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                aria-label="Filter by Sector"
+                value={filters.sector}
+                onChange={(e) => setFilters({ ...filters, sector: e.target.value })}
+                className="rounded border border-slate-800 bg-[#06080d] px-1.5 py-1 text-[11px] text-slate-300 outline-none focus:border-sky-500"
+              >
+                {sectors.map((s) => (
+                  <option key={s} value={s}>
+                    {s === 'ALL' ? 'Sector: All' : s}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by 24h Performance"
+                value={filters.performance}
+                onChange={(e) =>
+                  setFilters({
+                    ...filters,
+                    performance: e.target.value as MarketFilterState['performance'],
+                  })
+                }
+                className="rounded border border-slate-800 bg-[#06080d] px-1.5 py-1 text-[11px] text-slate-300 outline-none focus:border-sky-500"
+              >
+                <option value="ALL">24h: All</option>
+                <option value="GAINERS">Gainers (&gt;0%)</option>
+                <option value="LOSERS">Losers (&lt;0%)</option>
+                <option value="MOVERS_5">Movers (≥5%)</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                aria-label="Filter by Market Cap"
+                value={filters.capTier}
+                onChange={(e) =>
+                  setFilters({
+                    ...filters,
+                    capTier: e.target.value as MarketFilterState['capTier'],
+                  })
+                }
+                className="rounded border border-slate-800 bg-[#06080d] px-1.5 py-1 text-[11px] text-slate-300 outline-none focus:border-sky-500"
+              >
+                <option value="ALL">Cap: All</option>
+                <option value="LARGE">Large (&gt;$10B)</option>
+                <option value="MID">Mid ($1B–$10B)</option>
+                <option value="SMALL">Small (&lt;$1B)</option>
+              </select>
+
+              <select
+                aria-label="Sort Markets"
+                value={`${filters.sortBy}:${filters.sortDir}`}
+                onChange={(e) => {
+                  const [sortBy, sortDir] = e.target.value.split(':') as [
+                    MarketFilterState['sortBy'],
+                    MarketFilterState['sortDir'],
+                  ];
+                  setFilters({ ...filters, sortBy, sortDir });
+                }}
+                className="rounded border border-slate-800 bg-[#06080d] px-1.5 py-1 text-[11px] text-slate-300 outline-none focus:border-sky-500"
+              >
+                <option value="marketCap:desc">Sort: MCap ↓</option>
+                <option value="volume24h:desc">Sort: Vol ↓</option>
+                <option value="change24h:desc">Sort: 24h % ↓</option>
+                <option value="change24h:asc">Sort: 24h % ↑</option>
+                <option value="price:desc">Sort: Price ↓</option>
+              </select>
+            </div>
+
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => setFilters(DEFAULT_MARKET_FILTERS)}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded border border-slate-800 bg-[#06080d] py-1 text-[10px] text-slate-400 hover:text-sky-300"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                Reset Filters ({filtered.length} shown)
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-800/50">
+      <div className="flex-1 divide-y divide-slate-800/50 overflow-y-auto">
         {filtered.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500">
-            No matching pairs in {tab === 'watchlist' ? 'your watchlist' : 'markets'}.
+            No matching pairs for the current filters.
           </div>
         ) : (
           filtered.map((m) => {
@@ -103,13 +238,13 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
                     onSelectSymbol(m.symbol);
                   }
                 }}
-                className={`flex cursor-pointer items-center justify-between px-3 py-2.5 transition-colors ${
+                className={`flex cursor-pointer items-center justify-between px-2.5 py-2 transition-colors ${
                   isSelected
-                    ? 'bg-sky-500/10 border-l-2 border-l-sky-400'
-                    : 'hover:bg-slate-800/40 border-l-2 border-l-transparent'
+                    ? 'border-l-2 border-l-sky-400 bg-sky-500/10'
+                    : 'border-l-2 border-l-transparent hover:bg-slate-800/40'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
                   <button
                     type="button"
                     aria-label={isStarred ? `Remove ${m.base} from watchlist` : `Add ${m.base} to watchlist`}
@@ -117,30 +252,36 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
                       e.stopPropagation();
                       onToggleWatchlist(m.symbol);
                     }}
-                    className={`cursor-pointer rounded p-1 transition-colors ${
+                    className={`cursor-pointer rounded p-0.5 transition-colors ${
                       isStarred ? 'text-amber-400 hover:text-amber-300' : 'text-slate-600 hover:text-slate-300'
                     }`}
                   >
-                    <Star className="h-3.5 w-3.5" fill={isStarred ? 'currentColor' : 'none'} />
+                    <Star className="h-3 w-3" fill={isStarred ? 'currentColor' : 'none'} />
                   </button>
-                  <div>
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
                       <span className="font-mono text-xs font-semibold text-slate-100">
                         {m.base}
                       </span>
-                      <span className="text-[10px] text-slate-500">/ {m.quote}</span>
+                      {m.marketCapRank && (
+                        <span className="font-mono text-[9px] text-slate-500">
+                          #{m.marketCapRank}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-[10px] text-slate-400">
-                      {m.name} · <span className="text-slate-500">{m.sector}</span>
+                    <div className="truncate text-[10px] text-slate-400">
+                      {m.sector}
                     </div>
                   </div>
                 </div>
+
+                <MiniSparkline data={m.sparkline7d} up={up} />
 
                 <div className="text-right font-mono tabular-nums">
                   <div className="text-xs font-medium text-slate-100">
                     {formatAssetPrice(m.price, currency)}
                   </div>
-                  <div className="flex items-center justify-end gap-1.5 text-[10px]">
+                  <div className="flex items-center justify-end gap-1 text-[10px]">
                     <span className={up ? 'text-emerald-400' : 'text-rose-400'}>
                       {up ? '+' : ''}
                       {m.change24h.toFixed(2)}%

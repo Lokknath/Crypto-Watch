@@ -2,8 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Candle,
   DisplayCurrency,
+  ExtensionSettings,
+  FearGreedEntry,
   FeedStatus,
+  GlobalMarketStats,
   MarketPair,
+  NewsArticle,
   OrderBookSnapshot,
   PriceAlert,
   Timeframe,
@@ -20,9 +24,21 @@ import {
   subscribeLiveTickers,
 } from './services/marketData';
 import {
+  FALLBACK_FEAR_GREED,
+  FALLBACK_GLOBAL_STATS,
+  FALLBACK_NEWS,
+  dispatchAlertsToChannels,
+  fetchCryptoNews,
+  fetchFearGreedIndex,
+  fetchGlobalMarketStats,
+  fetchTop100Markets,
+} from './services/extensionsApi';
+import {
+  DEFAULT_EXTENSION_SETTINGS,
   PlaceOrderInput,
   cancelOrder,
   computePortfolioMetrics,
+  createDemoPortfolio,
   createInitialAccount,
   placeOrder,
   processMarketTick,
@@ -36,6 +52,8 @@ import { OrderTicket } from './components/OrderTicket';
 import { PortfolioJournalView } from './components/PortfolioJournalView';
 import { AlertsRiskView } from './components/AlertsRiskView';
 import { PersonalizeView } from './components/PersonalizeView';
+import { MarketIntelView } from './components/MarketIntelView';
+import { CommandPalette } from './components/CommandPalette';
 
 const STORAGE_KEY = 'cryptowatch_pro_account_v2';
 
@@ -47,7 +65,16 @@ function loadAccount(): TradingAccountState {
     if (typeof parsed.cashBalance !== 'number' || !parsed.preferences) {
       return createInitialAccount();
     }
-    return parsed;
+    return {
+      ...parsed,
+      preferences: {
+        ...parsed.preferences,
+        extensions: {
+          ...DEFAULT_EXTENSION_SETTINGS,
+          ...(parsed.preferences.extensions ?? {}),
+        },
+      },
+    };
   } catch {
     return createInitialAccount();
   }
@@ -66,6 +93,11 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ActiveView>('terminal');
   const [selectedBookPrice, setSelectedBookPrice] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  const [globalStats, setGlobalStats] = useState<GlobalMarketStats>(FALLBACK_GLOBAL_STATS);
+  const [fearGreed, setFearGreed] = useState<FearGreedEntry[]>(FALLBACK_FEAR_GREED);
+  const [news, setNews] = useState<NewsArticle[]>(FALLBACK_NEWS);
 
   // Persist account state
   useEffect(() => {
@@ -76,25 +108,77 @@ export const App: React.FC = () => {
     }
   }, [account]);
 
+  // Global Cmd+K / Ctrl+K shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 4000);
   };
 
-  // Subscribe to live tickers
+  // Load 3rd-party extensions data (CoinGecko Top 100, Global Macro, Fear & Greed, News)
   useEffect(() => {
-    const symbols = INITIAL_MARKETS.map((m) => m.symbol);
+    const ext = account.preferences.extensions;
+    if (ext.enableCoinGecko) {
+      fetchGlobalMarketStats(ext.coinGeckoApiKey).then(setGlobalStats);
+      fetchTop100Markets(ext.coinGeckoApiKey).then((top100) => {
+        if (!top100) return;
+        setMarkets((prev) => {
+          const prevMap = new Map(prev.map((m) => [m.symbol, m]));
+          return top100.map((item) => {
+            const existing = prevMap.get(item.symbol);
+            return existing ? { ...item, price: existing.price } : item;
+          });
+        });
+      });
+    }
+    if (ext.enableFearGreed) {
+      fetchFearGreedIndex().then(setFearGreed);
+    }
+    if (ext.enableNewsFeed) {
+      fetchCryptoNews().then(setNews);
+    }
+  }, [
+    account.preferences.extensions.enableCoinGecko,
+    account.preferences.extensions.enableFearGreed,
+    account.preferences.extensions.enableNewsFeed,
+    account.preferences.extensions.coinGeckoApiKey,
+  ]);
+
+  // Subscribe to live Binance tickers for core + watchlist pairs
+  const streamSymbolsKey = useMemo(() => {
+    const set = new Set<string>([
+      ...INITIAL_MARKETS.map((m) => m.symbol),
+      ...account.preferences.watchlist,
+      selectedSymbol,
+    ]);
+    return Array.from(set).slice(0, 30).join(',');
+  }, [account.preferences.watchlist, selectedSymbol]);
+
+  useEffect(() => {
+    const symbols = streamSymbolsKey.split(',').filter(Boolean);
     const unsub = subscribeLiveTickers(
       symbols,
       (updates) => {
         setMarkets((prev) =>
           prev.map((m) => {
             const u = updates[m.symbol];
-            if (!u) return m;
+            if (!u) {
+              // Gentle simulated tick for non-streamed pairs when in SIMULATED mode
+              return m;
+            }
             if (u.price !== undefined) {
               return { ...m, ...u };
             }
-            // Simulated random-walk tick when offline/blocked
             const drift = (Math.random() - 0.495) * 0.0022;
             const nextPrice = Math.max(m.price * 0.2, m.price * (1 + drift));
             return {
@@ -110,7 +194,7 @@ export const App: React.FC = () => {
       setFeedStatus,
     );
     return unsub;
-  }, []);
+  }, [streamSymbolsKey]);
 
   const selectedPair = useMemo(
     () => markets.find((m) => m.symbol === selectedSymbol) ?? markets[0],
@@ -132,10 +216,18 @@ export const App: React.FC = () => {
       const { state, triggeredAlerts, filledOrders } = processMarketTick(prev, priceMap);
       if (filledOrders.length > 0) {
         const o = filledOrders[0];
-        showToast(`Order Filled: ${o.side} ${o.quantity} ${o.symbol} @ ${o.fillPrice}`);
+        const msg = `${o.side} ${o.quantity} ${o.symbol} @ ${o.fillPrice}`;
+        showToast(`Order Filled: ${msg}`);
+        if (prev.preferences.extensions.notifyOnOrderFill) {
+          dispatchAlertsToChannels(prev.preferences.extensions, 'Paper Order Filled', msg);
+        }
       } else if (triggeredAlerts.length > 0) {
         const a = triggeredAlerts[0];
-        showToast(`Price Alert: ${a.symbol} ${a.condition} ${a.targetPrice}`);
+        const msg = `${a.symbol} crossed ${a.condition} ${a.targetPrice}`;
+        showToast(`Price Alert: ${msg}`);
+        if (prev.preferences.extensions.notifyOnAlert) {
+          dispatchAlertsToChannels(prev.preferences.extensions, 'Price Alert Triggered', msg);
+        }
       }
       return state;
     });
@@ -194,6 +286,13 @@ export const App: React.FC = () => {
     const result = placeOrder(account, input, marketPrice);
     if (!result.error) {
       setAccount(result.state);
+      if (result.filledImmediately && account.preferences.extensions.notifyOnOrderFill) {
+        dispatchAlertsToChannels(
+          account.preferences.extensions,
+          'Paper Order Executed',
+          `${input.side} ${input.quantity} ${input.symbol} @ ${marketPrice}`,
+        );
+      }
     }
     return { error: result.error, filledImmediately: result.filledImmediately };
   };
@@ -240,9 +339,21 @@ export const App: React.FC = () => {
     setAccount((prev) => ({ ...prev, preferences: nextPrefs }));
   };
 
+  const handleUpdateExtensions = (extensions: ExtensionSettings) => {
+    setAccount((prev) => ({
+      ...prev,
+      preferences: { ...prev.preferences, extensions },
+    }));
+  };
+
   const handleResetAccount = (newCapital: number) => {
     setAccount((prev) => resetPaperAccount(prev, newCapital));
     showToast(`Paper account reset to ${formatMoney(newCapital, account.preferences.displayCurrency)}`);
+  };
+
+  const handleLoadDemoPortfolio = () => {
+    setAccount((prev) => createDemoPortfolio(prev.preferences, priceMap));
+    showToast('Loaded sample multi-asset demo portfolio.');
   };
 
   const handleAddAlert = (symbol: string, condition: 'ABOVE' | 'BELOW', targetPrice: number) => {
@@ -281,6 +392,18 @@ export const App: React.FC = () => {
         metrics={metrics}
         feedStatus={feedStatus}
         activeAlertsCount={activeAlertsCount}
+        globalStats={globalStats}
+        onOpenCommandPalette={() => setCommandOpen(true)}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        markets={markets}
+        currency={account.preferences.displayCurrency}
+        onClose={() => setCommandOpen(false)}
+        onSelectSymbol={setSelectedSymbol}
+        onSelectView={setActiveView}
+        onLoadDemo={handleLoadDemoPortfolio}
       />
 
       {toast && (
@@ -297,8 +420,8 @@ export const App: React.FC = () => {
           <div className="space-y-3">
             {/* Primary 4-column Institutional Terminal Grid */}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-              {/* Left: Watchlist & Screener */}
-              <div className="lg:col-span-3 xl:col-span-2 min-h-[420px] max-h-[640px]">
+              {/* Left: Watchlist & Multi-Dimensional Market Screener */}
+              <div className="min-h-[460px] max-h-[680px] lg:col-span-3 xl:col-span-2">
                 <MarketWatchlist
                   markets={markets}
                   selectedSymbol={selectedPair.symbol}
@@ -309,9 +432,9 @@ export const App: React.FC = () => {
                 />
               </div>
 
-              {/* Center: Candlestick Chart */}
+              {/* Center: Candlestick Chart + Indicators + External Links */}
               <div
-                className={`min-h-[420px] ${
+                className={`min-h-[460px] ${
                   account.preferences.showOrderBook
                     ? 'lg:col-span-6 xl:col-span-6'
                     : 'lg:col-span-6 xl:col-span-7'
@@ -328,7 +451,7 @@ export const App: React.FC = () => {
 
               {/* Mid-Right: L2 Order Book */}
               {account.preferences.showOrderBook && (
-                <div className="lg:col-span-3 xl:col-span-2 min-h-[420px] max-h-[640px]">
+                <div className="min-h-[460px] max-h-[680px] lg:col-span-3 xl:col-span-2">
                   <OrderBookPanel
                     book={orderBook}
                     base={selectedPair.base}
@@ -341,7 +464,7 @@ export const App: React.FC = () => {
 
               {/* Right: Paper Execution Ticket */}
               <div
-                className={`min-h-[420px] ${
+                className={`min-h-[460px] ${
                   account.preferences.showOrderBook
                     ? 'lg:col-span-12 xl:col-span-2'
                     : 'lg:col-span-3 xl:col-span-3'
@@ -363,7 +486,7 @@ export const App: React.FC = () => {
             {/* Bottom Strip: Active Positions & Resting Orders */}
             <div className="rounded-xl border border-slate-800/80 bg-[#0b101b] p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3 font-mono text-xs">
+                <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
                   <span className="font-semibold uppercase tracking-wider text-slate-300">
                     Desk Summary
                   </span>
@@ -400,8 +523,17 @@ export const App: React.FC = () => {
               </div>
 
               {Object.keys(account.positions).length === 0 && account.openOrders.length === 0 ? (
-                <div className="py-2 text-xs text-slate-500">
-                  No active positions or resting orders. Use the Paper Execution ticket to open a trade.
+                <div className="flex flex-wrap items-center justify-between gap-2 py-1 text-xs text-slate-500">
+                  <span>
+                    No active positions or resting orders. Use Paper Execution or load a sample portfolio.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleLoadDemoPortfolio}
+                    className="cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20"
+                  >
+                    Load Demo Portfolio
+                  </button>
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
@@ -457,6 +589,18 @@ export const App: React.FC = () => {
               setSelectedSymbol(sym);
               setActiveView('terminal');
             }}
+            onLoadDemoPortfolio={handleLoadDemoPortfolio}
+          />
+        )}
+
+        {activeView === 'intel' && (
+          <MarketIntelView
+            globalStats={globalStats}
+            fearGreed={fearGreed}
+            news={news}
+            extensions={account.preferences.extensions}
+            currency={account.preferences.displayCurrency}
+            onUpdateExtensions={handleUpdateExtensions}
           />
         )}
 
@@ -474,9 +618,15 @@ export const App: React.FC = () => {
 
         {activeView === 'settings' && (
           <PersonalizeView
+            account={account}
             preferences={account.preferences}
             onSavePreferences={handleSavePreferences}
             onResetAccount={handleResetAccount}
+            onLoadDemoPortfolio={handleLoadDemoPortfolio}
+            onImportAccount={(imported) => {
+              setAccount(imported);
+              showToast('Workspace restored from JSON backup.');
+            }}
           />
         )}
       </main>

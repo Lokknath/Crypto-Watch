@@ -1,4 +1,5 @@
 import {
+  ExtensionSettings,
   OrderSide,
   OrderType,
   PaperOrder,
@@ -10,6 +11,21 @@ import {
   UserPreferences,
 } from '../types/trading';
 
+export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
+  enableCoinGecko: true,
+  enableFearGreed: true,
+  enableNewsFeed: true,
+  coinGeckoApiKey: '',
+  discordWebhookUrl: '',
+  telegramBotToken: '',
+  telegramChatId: '',
+  whatsappWebhookUrl: '',
+  whatsappPhone: '',
+  customWebhookUrl: '',
+  notifyOnAlert: true,
+  notifyOnOrderFill: true,
+};
+
 export const DEFAULT_PREFERENCES: UserPreferences = {
   traderName: 'Loknath Surabhi',
   workspaceTitle: 'QUANT DESK // PAPER',
@@ -20,6 +36,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   watchlist: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'AVAXUSDT', 'LINKUSDT'],
   layoutDensity: 'compact',
   showOrderBook: true,
+  extensions: DEFAULT_EXTENSION_SETTINGS,
 };
 
 export function createInitialAccount(
@@ -28,6 +45,10 @@ export function createInitialAccount(
   const preferences: UserPreferences = {
     ...DEFAULT_PREFERENCES,
     ...overrides,
+    extensions: {
+      ...DEFAULT_EXTENSION_SETTINGS,
+      ...(overrides?.extensions ?? {}),
+    },
   };
   return {
     cashBalance: preferences.initialCapital,
@@ -429,5 +450,146 @@ export function resetPaperAccount(
       ...state.preferences,
       initialCapital: capital,
     },
+  };
+}
+
+export function createDemoPortfolio(
+  preferences: UserPreferences,
+  prices: Record<string, number>,
+): TradingAccountState {
+  const btcPrice = prices.BTCUSDT ?? 94000;
+  const ethPrice = prices.ETHUSDT ?? 3400;
+  const solPrice = prices.SOLUSDT ?? 195;
+  const linkPrice = prices.LINKUSDT ?? 24;
+
+  const btcEntry = btcPrice * 0.94;
+  const ethEntry = ethPrice * 0.96;
+  const solEntry = solPrice * 0.91;
+  const now = Date.now();
+
+  return {
+    cashBalance: 38_420,
+    initialCapital: 100_000,
+    positions: {
+      BTCUSDT: {
+        symbol: 'BTCUSDT',
+        base: 'BTC',
+        quantity: 0.35,
+        avgEntryPrice: btcEntry,
+        realizedPnl: 0,
+      },
+      ETHUSDT: {
+        symbol: 'ETHUSDT',
+        base: 'ETH',
+        quantity: 5.5,
+        avgEntryPrice: ethEntry,
+        realizedPnl: 0,
+      },
+      SOLUSDT: {
+        symbol: 'SOLUSDT',
+        base: 'SOL',
+        quantity: 60,
+        avgEntryPrice: solEntry,
+        realizedPnl: 0,
+      },
+    },
+    openOrders: [
+      {
+        id: 'ORD-DEMO-1',
+        symbol: 'LINKUSDT',
+        side: 'BUY',
+        type: 'LIMIT',
+        quantity: 200,
+        limitPrice: Number((linkPrice * 0.92).toFixed(2)),
+        triggered: true,
+        reservedCash: Number((200 * linkPrice * 0.92 * 1.001).toFixed(2)),
+        status: 'OPEN',
+        createdAt: now - 3600_000,
+        fee: 0,
+        strategyTag: 'DCA',
+        note: 'Accumulation bid at 8% pullback',
+      },
+    ],
+    tradeHistory: [
+      {
+        id: 'TRD-DEMO-4',
+        orderId: 'ORD-DEMO-4',
+        symbol: 'SOLUSDT',
+        side: 'BUY',
+        type: 'MARKET',
+        quantity: 60,
+        price: solEntry,
+        fee: 60 * solEntry * 0.001,
+        total: 60 * solEntry,
+        realizedPnl: 0,
+        timestamp: now - 86400_000 * 1,
+        strategyTag: 'Momentum',
+        note: 'L1 relative strength breakout',
+      },
+      {
+        id: 'TRD-DEMO-3',
+        orderId: 'ORD-DEMO-3',
+        symbol: 'AVAXUSDT',
+        side: 'SELL',
+        type: 'MARKET',
+        quantity: 120,
+        price: 42.5,
+        fee: 5.1,
+        total: 5100,
+        realizedPnl: 614.9,
+        timestamp: now - 86400_000 * 2,
+        strategyTag: 'Swing',
+        note: 'Took profit at weekly resistance',
+      },
+      {
+        id: 'TRD-DEMO-2',
+        orderId: 'ORD-DEMO-2',
+        symbol: 'ETHUSDT',
+        side: 'BUY',
+        type: 'MARKET',
+        quantity: 5.5,
+        price: ethEntry,
+        fee: 5.5 * ethEntry * 0.001,
+        total: 5.5 * ethEntry,
+        realizedPnl: 0,
+        timestamp: now - 86400_000 * 4,
+        strategyTag: 'Breakout',
+        note: 'Reclaimed 20-EMA on 4h',
+      },
+      {
+        id: 'TRD-DEMO-1',
+        orderId: 'ORD-DEMO-1',
+        symbol: 'BTCUSDT',
+        side: 'BUY',
+        type: 'MARKET',
+        quantity: 0.35,
+        price: btcEntry,
+        fee: 0.35 * btcEntry * 0.001,
+        total: 0.35 * btcEntry,
+        realizedPnl: 0,
+        timestamp: now - 86400_000 * 6,
+        strategyTag: 'DCA',
+        note: 'Core macro allocation',
+      },
+    ],
+    alerts: [
+      {
+        id: 'ALT-DEMO-1',
+        symbol: 'BTCUSDT',
+        condition: 'ABOVE',
+        targetPrice: Math.round(btcPrice * 1.05),
+        active: true,
+        createdAt: now - 7200_000,
+      },
+      {
+        id: 'ALT-DEMO-2',
+        symbol: 'ETHUSDT',
+        condition: 'BELOW',
+        targetPrice: Math.round(ethPrice * 0.95),
+        active: true,
+        createdAt: now - 7200_000,
+      },
+    ],
+    preferences,
   };
 }

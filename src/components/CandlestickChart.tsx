@@ -1,15 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CandlestickSeries,
   ColorType,
   HistogramSeries,
   IChartApi,
   ISeriesApi,
+  LineSeries,
   Time,
   createChart,
 } from 'lightweight-charts';
+import { ExternalLink } from 'lucide-react';
 import { Candle, DisplayCurrency, MarketPair, Timeframe } from '../types/trading';
 import { formatAssetPrice, formatMoney } from '../services/marketData';
+import { getAssetExternalLinks } from '../services/extensionsApi';
+import { computeEMA, computeSMA } from '../engine/indicators';
 
 interface CandlestickChartProps {
   pair: MarketPair;
@@ -32,6 +36,15 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const ema20Ref = useRef<ISeriesApi<'Line'> | null>(null);
+  const ema50Ref = useRef<ISeriesApi<'Line'> | null>(null);
+  const sma200Ref = useRef<ISeriesApi<'Line'> | null>(null);
+
+  const [showEma20, setShowEma20] = useState(true);
+  const [showEma50, setShowEma50] = useState(false);
+  const [showSma200, setShowSma200] = useState(false);
+
+  const externalLinks = useMemo(() => getAssetExternalLinks(pair), [pair]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -84,15 +97,42 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       },
     });
 
+    const ema20 = chart.addSeries(LineSeries, {
+      color: '#38bdf8',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+
+    const ema50 = chart.addSeries(LineSeries, {
+      color: '#f59e0b',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+
+    const sma200 = chart.addSeries(LineSeries, {
+      color: '#a855f7',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+
     chartRef.current = chart;
     candleSeriesRef.current = candleSeries;
     volumeSeriesRef.current = volumeSeries;
+    ema20Ref.current = ema20;
+    ema50Ref.current = ema50;
+    sma200Ref.current = sma200;
 
     return () => {
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
+      ema20Ref.current = null;
+      ema50Ref.current = null;
+      sma200Ref.current = null;
     };
   }, []);
 
@@ -117,15 +157,31 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       })),
     );
 
+    ema20Ref.current?.setData(
+      showEma20
+        ? computeEMA(candles, 20).map((p) => ({ time: p.time as Time, value: p.value }))
+        : [],
+    );
+    ema50Ref.current?.setData(
+      showEma50
+        ? computeEMA(candles, 50).map((p) => ({ time: p.time as Time, value: p.value }))
+        : [],
+    );
+    sma200Ref.current?.setData(
+      showSma200
+        ? computeSMA(candles, 200).map((p) => ({ time: p.time as Time, value: p.value }))
+        : [],
+    );
+
     chartRef.current?.timeScale().fitContent();
-  }, [candles]);
+  }, [candles, showEma20, showEma50, showSma200]);
 
   const up = pair.change24h >= 0;
 
   return (
     <section className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0b101b]">
       {/* Instrument Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -135,6 +191,11 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
               <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
                 {pair.name}
               </span>
+              {pair.marketCapRank && (
+                <span className="rounded border border-slate-700/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                  Rank #{pair.marketCapRank}
+                </span>
+              )}
             </div>
           </div>
 
@@ -144,26 +205,32 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
             </span>
           </div>
 
-          <div className="hidden items-center gap-4 font-mono text-[11px] tabular-nums sm:flex">
+          <div className="hidden items-center gap-4 font-mono text-[11px] tabular-nums md:flex">
             <div>
-              <span className="block text-[10px] text-slate-500">24h Change</span>
+              <span className="block text-[10px] text-slate-500">24h</span>
               <span className={up ? 'text-emerald-400' : 'text-rose-400'}>
                 {up ? '+' : ''}
                 {pair.change24h.toFixed(2)}%
               </span>
             </div>
             <div>
-              <span className="block text-[10px] text-slate-500">24h High</span>
+              <span className="block text-[10px] text-slate-500">High</span>
               <span className="text-slate-200">{formatAssetPrice(pair.high24h, currency)}</span>
             </div>
             <div>
-              <span className="block text-[10px] text-slate-500">24h Low</span>
+              <span className="block text-[10px] text-slate-500">Low</span>
               <span className="text-slate-200">{formatAssetPrice(pair.low24h, currency)}</span>
             </div>
             <div>
-              <span className="block text-[10px] text-slate-500">24h Volume</span>
+              <span className="block text-[10px] text-slate-500">Vol 24h</span>
               <span className="text-slate-200">{formatMoney(pair.volume24h, currency, true)}</span>
             </div>
+            {pair.marketCap && (
+              <div>
+                <span className="block text-[10px] text-slate-500">MCap</span>
+                <span className="text-slate-200">{formatMoney(pair.marketCap, currency, true)}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -186,9 +253,64 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
         </div>
       </div>
 
+      {/* Indicator Overlays & External Ecosystem Links */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 bg-[#080c14] px-4 py-1.5">
+        <div className="flex items-center gap-1.5 font-mono text-[10px]">
+          <span className="text-slate-500">Indicators:</span>
+          <button
+            type="button"
+            onClick={() => setShowEma20((v) => !v)}
+            className={`cursor-pointer rounded px-2 py-0.5 transition-colors ${
+              showEma20
+                ? 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/40'
+                : 'text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            EMA 20
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowEma50((v) => !v)}
+            className={`cursor-pointer rounded px-2 py-0.5 transition-colors ${
+              showEma50
+                ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40'
+                : 'text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            EMA 50
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSma200((v) => !v)}
+            className={`cursor-pointer rounded px-2 py-0.5 transition-colors ${
+              showSma200
+                ? 'bg-purple-500/15 text-purple-300 ring-1 ring-purple-500/40'
+                : 'text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            SMA 200
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {externalLinks.map((link) => (
+            <a
+              key={link.label}
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0b101b] px-2 py-0.5 text-slate-300 transition-colors hover:border-sky-500/40 hover:text-sky-300"
+            >
+              <span>{link.label}</span>
+              <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          ))}
+        </div>
+      </div>
+
       {/* Chart Canvas */}
       <div className="relative min-h-[340px] flex-1 p-1">
-        <div ref={containerRef} className="h-full w-full min-h-[340px]" />
+        <div ref={containerRef} className="h-full min-h-[340px] w-full" />
       </div>
     </section>
   );
