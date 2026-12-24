@@ -95,6 +95,11 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
 
+  const [showScreener, setShowScreener] = useState(true);
+  const [showOrderBookPanel, setShowOrderBookPanel] = useState(true);
+  const [showOrderTicket, setShowOrderTicket] = useState(true);
+  const [chartFullscreen, setChartFullscreen] = useState(false);
+
   const [globalStats, setGlobalStats] = useState<GlobalMarketStats>(FALLBACK_GLOBAL_STATS);
   const [fearGreed, setFearGreed] = useState<FearGreedEntry[]>(FALLBACK_FEAR_GREED);
   const [news, setNews] = useState<NewsArticle[]>(FALLBACK_NEWS);
@@ -395,9 +400,32 @@ export const App: React.FC = () => {
   );
 
   const activeAlertsCount = account.alerts.filter((a) => a.active).length;
+  const effectiveScreener = !chartFullscreen && showScreener;
+  const effectiveOrderBook =
+    !chartFullscreen && account.preferences.showOrderBook && showOrderBookPanel;
+  const effectiveOrderTicket = !chartFullscreen && showOrderTicket;
+
+  const terminalChartSpan = (() => {
+    if (effectiveScreener && effectiveOrderBook) return 'lg:col-span-6 xl:col-span-7';
+    if (effectiveScreener && !effectiveOrderBook) return 'lg:col-span-9 xl:col-span-9';
+    if (!effectiveScreener && effectiveOrderBook) return 'lg:col-span-9 xl:col-span-10';
+    return 'lg:col-span-12 xl:col-span-12';
+  })();
+
+  const paperChartSpan = (() => {
+    const used =
+      (effectiveScreener ? 2 : 0) +
+      (effectiveOrderBook ? 2 : 0) +
+      (effectiveOrderTicket ? 2 : 0);
+    const rem = 12 - used;
+    if (rem === 12) return 'lg:col-span-12';
+    if (rem === 10) return 'lg:col-span-9 xl:col-span-10';
+    if (rem === 8) return 'lg:col-span-6 xl:col-span-8';
+    return 'lg:col-span-6 xl:col-span-6';
+  })();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#06080d] text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#0e1118] text-[#f1f5f9]">
       <TopNav
         activeView={activeView}
         onSelectView={setActiveView}
@@ -432,11 +460,11 @@ export const App: React.FC = () => {
       <main className="mx-auto w-full max-w-[1920px] flex-1 p-3 sm:p-4">
         {activeView === 'terminal' && (
           <div className="space-y-3">
-            {/* Quick Commodities & Top Pairs Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#0b101b] px-3 py-2">
-              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Quick Access:
+            {/* Quick Commodities & Panel Controls Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-3 py-2">
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+                <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Quick:
                 </span>
                 {['GOLDINR', 'SILVERINR', 'PAXGUSDT', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT'].map((sym) => {
                   const p = markets.find((m) => m.symbol === sym);
@@ -447,61 +475,102 @@ export const App: React.FC = () => {
                       key={sym}
                       type="button"
                       onClick={() => setSelectedSymbol(sym)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 transition-colors ${
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 transition-colors ${
                         active
-                          ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-                          : 'border-slate-800 bg-[#06080d] text-slate-300 hover:border-slate-700'
+                          ? 'border-[#2962ff] bg-[#2962ff]/25 text-white'
+                          : 'border-[#2a2e39] bg-[#131722] text-slate-200 hover:border-slate-500'
                       }`}
                     >
-                      <span className="font-semibold">{p.base}</span>
-                      <span className="text-slate-400">
+                      <span className="font-bold">{p.base}</span>
+                      <span className="text-slate-300">
                         {formatAssetPrice(p.price, account.preferences.displayCurrency, p.quote)}
                       </span>
                     </button>
                   );
                 })}
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveView('paper')}
-                className="cursor-pointer rounded-md bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/25"
-              >
-                Trade {selectedPair.base} in Paper Tab →
-              </button>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartFullscreen(false);
+                    setShowScreener((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-medium ${
+                    effectiveScreener
+                      ? 'border-[#2962ff]/60 bg-[#2962ff]/20 text-sky-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Screener {effectiveScreener ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartFullscreen(false);
+                    setShowOrderBookPanel((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-medium ${
+                    effectiveOrderBook
+                      ? 'border-[#2962ff]/60 bg-[#2962ff]/20 text-sky-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Order Book {effectiveOrderBook ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartFullscreen((v) => !v)}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-semibold ${
+                    chartFullscreen
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-200 hover:border-[#2962ff]'
+                  }`}
+                >
+                  {chartFullscreen ? 'Restore Panels' : 'Full Chart'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('paper')}
+                  className="cursor-pointer rounded-md bg-[#089981] px-3 py-1 font-semibold text-white hover:bg-emerald-500"
+                >
+                  Trade {selectedPair.base} →
+                </button>
+              </div>
             </div>
 
             {/* Markets & Chart Workspace */}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-              <div className="min-h-[520px] max-h-[720px] lg:col-span-3 xl:col-span-3">
-                <MarketWatchlist
-                  markets={markets}
-                  selectedSymbol={selectedPair.symbol}
-                  watchlist={account.preferences.watchlist}
-                  currency={account.preferences.displayCurrency}
-                  onSelectSymbol={setSelectedSymbol}
-                  onToggleWatchlist={handleToggleWatchlist}
-                />
-              </div>
+              {effectiveScreener && (
+                <div className="min-h-[540px] max-h-[740px] lg:col-span-3 xl:col-span-3">
+                  <MarketWatchlist
+                    markets={markets}
+                    selectedSymbol={selectedPair.symbol}
+                    watchlist={account.preferences.watchlist}
+                    currency={account.preferences.displayCurrency}
+                    onSelectSymbol={setSelectedSymbol}
+                    onToggleWatchlist={handleToggleWatchlist}
+                    onClose={() => setShowScreener(false)}
+                  />
+                </div>
+              )}
 
-              <div
-                className={`min-h-[520px] ${
-                  account.preferences.showOrderBook
-                    ? 'lg:col-span-6 xl:col-span-7'
-                    : 'lg:col-span-9 xl:col-span-9'
-                }`}
-              >
+              <div className={`min-h-[540px] ${terminalChartSpan}`}>
                 <CandlestickChart
                   pair={selectedPair}
                   candles={candles}
                   orderBook={orderBook}
                   timeframe={timeframe}
                   currency={account.preferences.displayCurrency}
+                  isFullscreen={chartFullscreen}
+                  onToggleFullscreen={() => setChartFullscreen((v) => !v)}
                   onChangeTimeframe={setTimeframe}
                 />
               </div>
 
-              {account.preferences.showOrderBook && (
-                <div className="min-h-[520px] max-h-[720px] lg:col-span-3 xl:col-span-2">
+              {effectiveOrderBook && (
+                <div className="min-h-[540px] max-h-[740px] lg:col-span-3 xl:col-span-2">
                   <OrderBookPanel
                     book={orderBook}
                     base={selectedPair.base}
@@ -509,6 +578,7 @@ export const App: React.FC = () => {
                     midPrice={selectedPair.price}
                     currency={account.preferences.displayCurrency}
                     onSelectPrice={(p) => setSelectedBookPrice(p)}
+                    onClose={() => setShowOrderBookPanel(false)}
                   />
                 </div>
               )}
@@ -518,41 +588,108 @@ export const App: React.FC = () => {
 
         {activeView === 'paper' && (
           <div className="space-y-3">
+            {/* Paper Tab Panel Layout Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 font-mono">
+                <span className="font-bold uppercase tracking-wider text-white">
+                  Paper Trading Desk
+                </span>
+                <span className="text-slate-500">|</span>
+                <span className="text-slate-300">
+                  {selectedPair.base}/{selectedPair.quote}:{' '}
+                  <strong className="text-white">
+                    {formatAssetPrice(selectedPair.price, account.preferences.displayCurrency, selectedPair.quote)}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartFullscreen(false);
+                    setShowScreener((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-medium ${
+                    effectiveScreener
+                      ? 'border-[#2962ff]/60 bg-[#2962ff]/20 text-sky-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Screener {effectiveScreener ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartFullscreen(false);
+                    setShowOrderBookPanel((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-medium ${
+                    effectiveOrderBook
+                      ? 'border-[#2962ff]/60 bg-[#2962ff]/20 text-sky-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Order Book {effectiveOrderBook ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartFullscreen(false);
+                    setShowOrderTicket((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-medium ${
+                    effectiveOrderTicket
+                      ? 'border-[#2962ff]/60 bg-[#2962ff]/20 text-sky-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Order Ticket {effectiveOrderTicket ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartFullscreen((v) => !v)}
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-semibold ${
+                    chartFullscreen
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                      : 'border-[#2a2e39] bg-[#131722] text-slate-200 hover:border-[#2962ff]'
+                  }`}
+                >
+                  {chartFullscreen ? 'Restore Panels' : 'Full Chart'}
+                </button>
+              </div>
+            </div>
+
             {/* Full-Screen Paper Trading Terminal */}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-              {/* Left: Market Screener & Filters */}
-              <div className="min-h-[500px] max-h-[700px] lg:col-span-3 xl:col-span-2">
-                <MarketWatchlist
-                  markets={markets}
-                  selectedSymbol={selectedPair.symbol}
-                  watchlist={account.preferences.watchlist}
-                  currency={account.preferences.displayCurrency}
-                  onSelectSymbol={setSelectedSymbol}
-                  onToggleWatchlist={handleToggleWatchlist}
-                />
-              </div>
+              {effectiveScreener && (
+                <div className="min-h-[520px] max-h-[720px] lg:col-span-3 xl:col-span-2">
+                  <MarketWatchlist
+                    markets={markets}
+                    selectedSymbol={selectedPair.symbol}
+                    watchlist={account.preferences.watchlist}
+                    currency={account.preferences.displayCurrency}
+                    onSelectSymbol={setSelectedSymbol}
+                    onToggleWatchlist={handleToggleWatchlist}
+                    onClose={() => setShowScreener(false)}
+                  />
+                </div>
+              )}
 
-              {/* Center: TA Candlestick Chart + Order Book Heatmap + Magnet */}
-              <div
-                className={`min-h-[500px] ${
-                  account.preferences.showOrderBook
-                    ? 'lg:col-span-6 xl:col-span-6'
-                    : 'lg:col-span-6 xl:col-span-7'
-                }`}
-              >
+              <div className={`min-h-[520px] ${paperChartSpan}`}>
                 <CandlestickChart
                   pair={selectedPair}
                   candles={candles}
                   orderBook={orderBook}
                   timeframe={timeframe}
                   currency={account.preferences.displayCurrency}
+                  isFullscreen={chartFullscreen}
+                  onToggleFullscreen={() => setChartFullscreen((v) => !v)}
                   onChangeTimeframe={setTimeframe}
                 />
               </div>
 
-              {/* Mid-Right: L2 Order Book */}
-              {account.preferences.showOrderBook && (
-                <div className="min-h-[500px] max-h-[700px] lg:col-span-3 xl:col-span-2">
+              {effectiveOrderBook && (
+                <div className="min-h-[520px] max-h-[720px] lg:col-span-3 xl:col-span-2">
                   <OrderBookPanel
                     book={orderBook}
                     base={selectedPair.base}
@@ -560,29 +697,26 @@ export const App: React.FC = () => {
                     midPrice={selectedPair.price}
                     currency={account.preferences.displayCurrency}
                     onSelectPrice={(p) => setSelectedBookPrice(p)}
+                    onClose={() => setShowOrderBookPanel(false)}
                   />
                 </div>
               )}
 
-              {/* Right: Paper Execution Ticket */}
-              <div
-                className={`min-h-[500px] ${
-                  account.preferences.showOrderBook
-                    ? 'lg:col-span-12 xl:col-span-2'
-                    : 'lg:col-span-3 xl:col-span-3'
-                }`}
-              >
-                <OrderTicket
-                  pair={selectedPair}
-                  cashBalance={account.cashBalance}
-                  position={account.positions[selectedPair.symbol]}
-                  lockedSellQty={lockedSellQty}
-                  preferences={account.preferences}
-                  currency={account.preferences.displayCurrency}
-                  externalLimitPrice={selectedBookPrice}
-                  onSubmitOrder={handlePlaceOrder}
-                />
-              </div>
+              {effectiveOrderTicket && (
+                <div className="min-h-[520px] lg:col-span-12 xl:col-span-2">
+                  <OrderTicket
+                    pair={selectedPair}
+                    cashBalance={account.cashBalance}
+                    position={account.positions[selectedPair.symbol]}
+                    lockedSellQty={lockedSellQty}
+                    preferences={account.preferences}
+                    currency={account.preferences.displayCurrency}
+                    externalLimitPrice={selectedBookPrice}
+                    onSubmitOrder={handlePlaceOrder}
+                    onClose={() => setShowOrderTicket(false)}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Bottom Strip: Active Positions & Resting Orders */}
@@ -692,6 +826,7 @@ export const App: React.FC = () => {
               setActiveView('terminal');
             }}
             onLoadDemoPortfolio={handleLoadDemoPortfolio}
+            onResetAccount={handleResetAccount}
           />
         )}
 

@@ -1,4 +1,4 @@
-import { Candle } from '../types/trading';
+import { Candle, OrderBookSnapshot } from '../types/trading';
 
 export interface IndicatorPoint {
   time: number;
@@ -9,6 +9,24 @@ export interface BollingerResult {
   upper: IndicatorPoint[];
   middle: IndicatorPoint[];
   lower: IndicatorPoint[];
+}
+
+export interface MACDResult {
+  macd: IndicatorPoint[];
+  signal: IndicatorPoint[];
+  histogram: Array<{ time: number; value: number; color: string }>;
+}
+
+export interface MarketBiasSummary {
+  bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  bidPct: number;
+  askPct: number;
+  reason: string;
+}
+
+export interface OrderBookWalls {
+  buyWalls: Array<{ price: number; size: number }>;
+  sellWalls: Array<{ price: number; size: number }>;
 }
 
 export function computeSMA(candles: Candle[], period: number): IndicatorPoint[] {
@@ -139,4 +157,122 @@ export function computeRSI(candles: Candle[], period = 14): IndicatorPoint[] {
   }
 
   return result;
+}
+
+function emaFromValues(
+  points: Array<{ time: number; value: number }>,
+  period: number,
+): IndicatorPoint[] {
+  if (period <= 0 || points.length < period) return [];
+  const res: IndicatorPoint[] = [];
+  const k = 2 / (period + 1);
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += points[i].value;
+  let ema = sum / period;
+  res.push({ time: points[period - 1].time, value: ema });
+  for (let i = period; i < points.length; i++) {
+    ema = points[i].value * k + ema * (1 - k);
+    res.push({ time: points[i].time, value: ema });
+  }
+  return res;
+}
+
+export function computeMACD(
+  candles: Candle[],
+  fastPeriod = 12,
+  slowPeriod = 26,
+  signalPeriod = 9,
+): MACDResult {
+  if (candles.length < slowPeriod + signalPeriod) {
+    return { macd: [], signal: [], histogram: [] };
+  }
+  const fastEma = computeEMA(candles, fastPeriod);
+  const slowEma = computeEMA(candles, slowPeriod);
+  const fastMap = new Map(fastEma.map((p) => [p.time, p.value]));
+
+  const macdLine: IndicatorPoint[] = [];
+  for (const s of slowEma) {
+    const f = fastMap.get(s.time);
+    if (f !== undefined) {
+      macdLine.push({ time: s.time, value: f - s.value });
+    }
+  }
+
+  const signalLine = emaFromValues(macdLine, signalPeriod);
+  const signalMap = new Map(signalLine.map((p) => [p.time, p.value]));
+
+  const histogram: Array<{ time: number; value: number; color: string }> = [];
+  for (const m of macdLine) {
+    const sig = signalMap.get(m.time);
+    if (sig !== undefined) {
+      const diff = m.value - sig;
+      histogram.push({
+        time: m.time,
+        value: diff,
+        color: diff >= 0 ? 'rgba(8, 153, 129, 0.7)' : 'rgba(242, 54, 69, 0.7)',
+      });
+    }
+  }
+
+  return { macd: macdLine, signal: signalLine, histogram };
+}
+
+export function findOrderBookWalls(orderBook: OrderBookSnapshot): OrderBookWalls {
+  const buyWalls = [...orderBook.bids]
+    .sort((a, b) => b.size - a.size)
+    .slice(0, 2)
+    .map((b) => ({ price: b.price, size: b.size }));
+
+  const sellWalls = [...orderBook.asks]
+    .sort((a, b) => b.size - a.size)
+    .slice(0, 2)
+    .map((a) => ({ price: a.price, size: a.size }));
+
+  return { buyWalls, sellWalls };
+}
+
+export function computeMarketBias(
+  candles: Candle[],
+  orderBook: OrderBookSnapshot,
+): MarketBiasSummary {
+  const bidVol = orderBook.bids.reduce((s, b) => s + b.size, 0);
+  const askVol = orderBook.asks.reduce((s, a) => s + a.size, 0);
+  const totalVol = bidVol + askVol || 1;
+  const bidPct = (bidVol / totalVol) * 100;
+  const askPct = 100 - bidPct;
+
+  if (candles.length < 25) {
+    return {
+      bias: bidPct >= 55 ? 'BULLISH' : askPct >= 55 ? 'BEARISH' : 'NEUTRAL',
+      bidPct,
+      askPct,
+      reason: 'Order-book imbalance',
+    };
+  }
+
+  const ema20 = computeEMA(candles, 20);
+  const vwap = computeVWAP(candles);
+  const lastClose = candles[candles.length - 1].close;
+  const lastEma20 = ema20[ema20.length - 1]?.value ?? lastClose;
+  const lastVwap = vwap[vwap.length - 1]?.value ?? lastClose;
+
+  let score = 0;
+  if (lastClose > lastEma20) score += 1;
+  else if (lastClose < lastEma20) score -= 1;
+
+  if (lastClose > lastVwap) score += 1;
+  else if (lastClose < lastVwap) score -= 1;
+
+  if (bidPct > 54) score += 1;
+  else if (askPct > 54) score -= 1;
+
+  const bias = score >= 1 ? 'BULLISH' : score <= -1 ? 'BEARISH' : 'NEUTRAL';
+  const reason =
+    bias === 'BULLISH'
+      ? 'Price > EMA20/VWAP & Bid Depth'
+      : bias === 'BEARISH'
+        ? 'Price < EMA20/VWAP & Ask Pressure'
+        : 'Balanced Trend & Order Book';
+
+  return { bias, bidPct, askPct, reason };
 }

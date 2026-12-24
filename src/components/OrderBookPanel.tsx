@@ -1,4 +1,5 @@
 import React from 'react';
+import { X } from 'lucide-react';
 import { DisplayCurrency, OrderBookSnapshot } from '../types/trading';
 import { formatAssetPrice } from '../services/marketData';
 
@@ -9,6 +10,7 @@ interface OrderBookPanelProps {
   midPrice: number;
   currency: DisplayCurrency;
   onSelectPrice: (price: number) => void;
+  onClose?: () => void;
 }
 
 export const OrderBookPanel: React.FC<OrderBookPanelProps> = ({
@@ -18,19 +20,33 @@ export const OrderBookPanel: React.FC<OrderBookPanelProps> = ({
   midPrice,
   currency,
   onSelectPrice,
+  onClose,
 }) => {
   const maxAskTotal = book.asks.length > 0 ? Math.max(...book.asks.map((a) => a.total)) : 1;
   const maxBidTotal = book.bids.length > 0 ? Math.max(...book.bids.map((b) => b.total)) : 1;
 
   return (
-    <section className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0b101b]">
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-3 py-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+    <section className="flex h-full flex-col rounded-xl border border-[#2a2e39] bg-[#131722]">
+      <div className="flex items-center justify-between border-b border-[#2a2e39] bg-[#1e222d] px-3 py-2.5">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-white">
           Order Book
         </h2>
-        <span className="font-mono text-[10px] text-slate-400">
-          Spread: {book.spreadPct.toFixed(3)}%
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] text-slate-300">
+            Spread: {book.spreadPct.toFixed(3)}%
+          </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close Order Book"
+              aria-label="Close Order Book"
+              className="cursor-pointer rounded p-1 text-slate-300 hover:bg-[#2a2e39] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-3 px-3 py-1.5 font-mono text-[10px] uppercase text-slate-500">

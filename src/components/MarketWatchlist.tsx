@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Filter, RotateCcw, Search, Star } from 'lucide-react';
+import { Filter, RotateCcw, Search, Star, X } from 'lucide-react';
 import { DisplayCurrency, MarketFilterState, MarketPair } from '../types/trading';
 import { formatAssetPrice, formatMoney } from '../services/marketData';
 import { DEFAULT_MARKET_FILTERS, filterAndSortMarkets } from '../services/filters';
@@ -11,6 +11,7 @@ interface MarketWatchlistProps {
   currency: DisplayCurrency;
   onSelectSymbol: (symbol: string) => void;
   onToggleWatchlist: (symbol: string) => void;
+  onClose?: () => void;
 }
 
 const MiniSparkline: React.FC<{ data?: number[]; up: boolean }> = ({ data, up }) => {
@@ -47,6 +48,7 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
   currency,
   onSelectSymbol,
   onToggleWatchlist,
+  onClose,
 }) => {
   const [tab, setTab] = useState<'watchlist' | 'all'>('all');
   const [showFilters, setShowFilters] = useState(true);
@@ -70,11 +72,11 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
     filters.query !== '';
 
   return (
-    <aside className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0b101b]">
-      <div className="border-b border-slate-800/80 p-3">
+    <aside className="flex h-full flex-col rounded-xl border border-[#2a2e39] bg-[#131722]">
+      <div className="border-b border-[#2a2e39] bg-[#1e222d] p-3">
         <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-white">
               Screener
             </h2>
             <button
@@ -84,34 +86,47 @@ export const MarketWatchlist: React.FC<MarketWatchlistProps> = ({
               aria-label="Toggle market filters"
               className={`cursor-pointer rounded p-1 transition-colors ${
                 showFilters || hasActiveFilter
-                  ? 'bg-sky-500/15 text-sky-300'
-                  : 'text-slate-500 hover:text-slate-300'
+                  ? 'bg-[#2962ff]/25 text-sky-200'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Filter className="h-3 w-3" />
+              <Filter className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="flex rounded-md border border-slate-800 bg-[#06080d] p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setTab('all')}
-              className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
-                tab === 'all' ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              All ({markets.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('watchlist')}
-              className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
-                tab === 'watchlist'
-                  ? 'bg-slate-800 text-amber-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              ★ ({watchlist.length})
-            </button>
+          <div className="flex items-center gap-1.5">
+            <div className="flex rounded-md border border-[#2a2e39] bg-[#131722] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setTab('all')}
+                className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
+                  tab === 'all' ? 'bg-[#2962ff] text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                All ({markets.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('watchlist')}
+                className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
+                  tab === 'watchlist'
+                    ? 'bg-amber-500/25 text-amber-200'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                ★ ({watchlist.length})
+              </button>
+            </div>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="Close Screener"
+                aria-label="Close Screener"
+                className="cursor-pointer rounded p-1 text-slate-300 hover:bg-[#2a2e39] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

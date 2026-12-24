@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import {
   DisplayCurrency,
   MarketPair,
@@ -19,6 +20,7 @@ interface OrderTicketProps {
   currency: DisplayCurrency;
   externalLimitPrice?: number | null;
   onSubmitOrder: (input: PlaceOrderInput) => { error?: string; filledImmediately?: boolean };
+  onClose?: () => void;
 }
 
 const STRATEGY_TAGS = ['Breakout', 'Momentum', 'Mean Reversion', 'Swing', 'Scalp', 'DCA'];
@@ -32,6 +34,7 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   currency,
   externalLimitPrice,
   onSubmitOrder,
+  onClose,
 }) => {
   const [side, setSide] = useState<OrderSide>('BUY');
   const [orderType, setOrderType] = useState<OrderType>('MARKET');
@@ -108,14 +111,27 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   };
 
   return (
-    <section className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0b101b] p-3.5">
+    <section className="flex h-full flex-col rounded-xl border border-[#2a2e39] bg-[#131722] p-3.5">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-white">
           Paper Execution
         </h2>
-        <span className="font-mono text-[10px] text-slate-400">
-          Fee: {preferences.feeRateBps} bps
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] text-slate-300">
+            Fee: {preferences.feeRateBps} bps
+          </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close Order Ticket"
+              aria-label="Close Order Ticket"
+              className="cursor-pointer rounded p-1 text-slate-300 hover:bg-[#2a2e39] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Buy / Sell Toggle */}

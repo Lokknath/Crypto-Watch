@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   computeBollingerBands,
   computeEMA,
+  computeMACD,
+  computeMarketBias,
   computeRSI,
   computeSMA,
   computeVWAP,
+  findOrderBookWalls,
 } from './indicators';
-import { Candle } from '../types/trading';
+import { Candle, OrderBookSnapshot } from '../types/trading';
 
 function makeCandles(closes: number[]): Candle[] {
   return closes.map((c, i) => ({
@@ -56,5 +59,36 @@ describe('Technical Indicators', () => {
     const rsi = computeRSI(candles, 14);
     expect(rsi).toHaveLength(11);
     expect(rsi[0].value).toBeCloseTo(100, 4);
+  });
+
+  it('computes MACD, Order Book Walls, and Market Bias', () => {
+    const closes = Array.from({ length: 45 }, (_, i) => 100 + i * 1.5);
+    const candles = makeCandles(closes);
+    const macd = computeMACD(candles, 12, 26, 9);
+    expect(macd.macd.length).toBeGreaterThan(0);
+    expect(macd.signal.length).toBeGreaterThan(0);
+    expect(macd.histogram.length).toBeGreaterThan(0);
+
+    const book: OrderBookSnapshot = {
+      bids: [
+        { price: 160, size: 12, total: 12 },
+        { price: 159, size: 4, total: 16 },
+        { price: 158, size: 9, total: 25 },
+      ],
+      asks: [
+        { price: 161, size: 2, total: 2 },
+        { price: 162, size: 5, total: 7 },
+      ],
+      spread: 1,
+      spreadPct: 0.6,
+    };
+
+    const walls = findOrderBookWalls(book);
+    expect(walls.buyWalls[0].price).toBe(160);
+    expect(walls.sellWalls[0].price).toBe(162);
+
+    const bias = computeMarketBias(candles, book);
+    expect(bias.bias).toBe('BULLISH');
+    expect(bias.bidPct).toBeGreaterThan(70);
   });
 });

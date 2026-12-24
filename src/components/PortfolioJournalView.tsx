@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { Download, RotateCcw, Sparkles, Trash2, XCircle } from 'lucide-react';
 import {
   DisplayCurrency,
   MarketPair,
@@ -21,6 +21,7 @@ interface PortfolioJournalViewProps {
   onQuickClosePosition: (symbol: string, quantity: number) => void;
   onSelectSymbolForChart: (symbol: string) => void;
   onLoadDemoPortfolio: () => void;
+  onResetAccount: (capital: number) => void;
 }
 
 export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
@@ -34,8 +35,10 @@ export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
   onQuickClosePosition,
   onSelectSymbolForChart,
   onLoadDemoPortfolio,
+  onResetAccount,
 }) => {
   const [filterText, setFilterText] = useState('');
+  const [resetCapStr, setResetCapStr] = useState('100000');
 
   const priceMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -145,21 +148,57 @@ export const PortfolioJournalView: React.FC<PortfolioJournalViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {positionList.length === 0 && tradeHistory.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3">
-          <div className="text-xs text-sky-200">
-            <strong>New here?</strong> Load a realistic multi-asset sample portfolio to explore live PnL, allocation bars, and strategy analytics right away.
-          </div>
+      {/* Portfolio Reset & Demo Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2e39] bg-[#1e222d] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Portfolio Reset:
+          </span>
+          {[10_000, 100_000, 250_000, 1_000_000].map((amt) => (
+            <button
+              key={amt}
+              type="button"
+              onClick={() => setResetCapStr(String(amt))}
+              className={`cursor-pointer rounded border px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
+                Number(resetCapStr) === amt
+                  ? 'border-[#2962ff] bg-[#2962ff]/20 text-white'
+                  : 'border-[#2a2e39] bg-[#131722] text-slate-200 hover:border-slate-500'
+              }`}
+            >
+              ${(amt / 1000).toLocaleString()}K
+            </button>
+          ))}
+          <input
+            type="number"
+            min="100"
+            step="100"
+            value={resetCapStr}
+            onChange={(e) => setResetCapStr(e.target.value)}
+            aria-label="Custom Reset Capital"
+            className="w-28 rounded border border-[#2a2e39] bg-[#131722] px-2.5 py-1 font-mono text-xs text-white outline-none focus:border-[#2962ff]"
+          />
           <button
             type="button"
-            onClick={onLoadDemoPortfolio}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+            onClick={() => {
+              const cap = parseFloat(resetCapStr);
+              if (Number.isFinite(cap) && cap > 0) onResetAccount(cap);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#f23645]/50 bg-[#f23645]/20 px-3 py-1 text-xs font-semibold text-rose-200 hover:bg-[#f23645]/30"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Load Demo Portfolio
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Portfolio
           </button>
         </div>
-      )}
+
+        <button
+          type="button"
+          onClick={onLoadDemoPortfolio}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2962ff] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Load Demo Portfolio
+        </button>
+      </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
